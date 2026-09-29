@@ -109,6 +109,38 @@ Need to parse the estimate down the line? Use `--json` to output machine-readabl
 cloud-meter estimate . --ci --mau 50000 --pattern spikey --json > estimate.json
 ```
 
+## Describing your workload
+
+Cost depends on load, and load depends on numbers only you know. `estimate` asks for them in the smallest useful way, and never hides what it had to guess.
+
+| Mode | How | What it asks |
+|---|---|---|
+| **Quick** (default) | `cloud-meter estimate .` | 5 questions: monthly users, requests per user per day, traffic shape, availability tier, region. Press Enter to use a documented default. |
+| **Detailed** | `--detailed` | + response size, CDN share, and, only if your code has them, database size and growth, queries per request, uploads, background jobs. |
+| **Expert** | `--workload workload.json` | Nothing: values or `low`/`expected`/`high` ranges come from a file. |
+| **CI** | `--ci --mau 50k ...` | Nothing: flags only. |
+| **Infer** | `--infer` | Nothing: documented defaults for everything. Confidence stays low and says so. |
+
+Flags answer questions in advance (`estimate . --mau 50k` asks only the rest): `--mau`, `--requests-per-user`, `--shape steady|business-hours|spiky`, `--tier development|production|high-availability|mission-critical`, `--region`. Numbers accept `50k`, `1.5m`, `700,000`.
+
+Every value you do not provide is filled from a versioned table of defaults, each with a range and a written reason, and listed under **Assumptions** in the output. Inputs are turned into request rates (average, peak, burst), concurrency and data transfer, with the uncertainty carried through, so a "peak 292 rps" comes with its range. Impossible combinations (more daily than monthly users, a busiest hour quieter than the average hour, absurd request counts) are rejected with all problems listed. `--allow-extreme` turns "implausibly large" errors into warnings.
+
+```json
+{
+  "region": "eu-central-1",
+  "tier": "production",
+  "shape": "business-hours",
+  "inputs": {
+    "mau": 700000,
+    "requestsPerUserPerDay": { "low": 20, "expected": 50, "high": 80 },
+    "cdnOffloadShare": 0.5
+  }
+}
+```
+Unknown keys in the file are errors (a typo never silently falls back to a default). Allowed inputs: `mau, dau, stickiness, requestsPerUserPerDay, activeHoursPerDay, peakHourShare, burstFactor, avgLatencyMs, avgResponseKB, cdnOffloadShare, readShare, queriesPerRequest, dbSizeGB, dbGrowthGBPerMonth, uploadsPerMonth, avgUploadMB, jobsPerMinute, avgJobSeconds`.
+
+The workload is saved with its assumptions to `.cloud-meter/workload.v2.json` and included in `--json` output. **Current limitation:** resources are still sized by simple user-count tiers, so the workload is recorded and explained but does not yet change the price.
+
 ## See what was detected (`scan`)
 
 ```bash
