@@ -1,0 +1,6 @@
+# Keep line endings identical on every OS so generated Terraform, snapshots and the deterministic EC2 catalog match everywhere.
+* text=auto eol=lf
+*.csv text eol=lf
+*.snap text eol=lf
+*.ejs text eol=lf
+*.png binary
