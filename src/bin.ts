@@ -50,15 +50,22 @@ program
   .command("estimate [path]")
   .description("Estimate AWS infrastructure costs from a codebase")
   .option("--ci", "Non-interactive mode (no prompts; flags only)")
-  .option("--mau <number>", "Estimated Monthly Active Users (traffic-based sizing)")
-  .option("--pattern <pattern>", "Traffic pattern: steady or spikey")
+  .option("--mau <number>", "Monthly active users, e.g. 50000 or 50k")
+  .option("--requests-per-user <number>", "API requests per active user per day (a documented default is used if not given)")
+  .option("--shape <shape>", "Traffic shape: steady, business-hours or spiky")
+  .option("--pattern <pattern>", "Older spelling of --shape: steady or spikey")
+  .option("--tier <tier>", "Availability: development, production, high-availability or mission-critical")
+  .option("--workload <file>", "Expert mode: read the workload (values or low/expected/high ranges) from a JSON file")
+  .option("--detailed", "Ask the additional questions (response size, CDN, database size, uploads, jobs)")
+  .option("--infer", "Ask nothing: use documented defaults for everything not given")
+  .option("--allow-extreme", "Downgrade implausibly-large input errors to warnings")
   .option("--region <region>", "AWS region, e.g. us-east-1")
   .option("--json", "Print the result as JSON on stdout")
   .option("--framework <framework>", "Override detected framework (express, nextjs, nestjs, fastify, koa, hono, unknown)")
   .option("--orm <orm>", "Override detected ORM (prisma, drizzle, kysely, typeorm, sequelize, none)")
   .option("--database <database>", "Override detected database (postgres, mysql, mongodb, sqlite, unknown)")
   .option("--provider <provider>", "Target cloud provider (only aws is supported)")
-  .option("--sizing <approach>", "Sizing approach: traffic-based or resource-based", "traffic-based")
+  .option("--sizing <approach>", "Sizing approach: traffic-based (default) or resource-based")
   .option("--compute-sku <sku>", "Explicit compute SKU for resource-based sizing")
   .option("--db-sku <sku>", "Explicit database SKU for resource-based sizing")
   .action(async (targetPath, options) => {
@@ -67,7 +74,14 @@ program
       await runEstimateCommand(targetPath || ".", {
         ci: options.ci,
         mau: options.mau,
+        requestsPerUser: options.requestsPerUser,
+        shape: options.shape,
         pattern: options.pattern,
+        tier: options.tier,
+        workloadFile: options.workload,
+        detailed: options.detailed,
+        infer: options.infer,
+        allowExtreme: options.allowExtreme,
         region: options.region,
         json: options.json,
         framework: options.framework,

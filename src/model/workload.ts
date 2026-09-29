@@ -19,9 +19,19 @@ const Q = QuantitySchema.optional();
 export const WorkloadInputsSchema = z.object({
   mau: Q,
   dau: Q,
+  /** DAU / MAU ratio, used when DAU is not given. */
+  stickiness: Q,
   requestsPerUserPerDay: Q,
+  /** Hours per day the traffic is spread over (business-hours shape). */
+  activeHoursPerDay: Q,
+  /** Share of a day's requests that arrive in the busiest hour. */
   peakHourShare: Q,
+  /** Short-burst multiplier over the peak-hour rate. */
+  burstFactor: Q,
+  avgLatencyMs: Q,
   avgResponseKB: Q,
+  /** Share of response bytes served by a CDN instead of the origin. */
+  cdnOffloadShare: Q,
   readShare: Q,
   queriesPerRequest: Q,
   dbSizeGB: Q,

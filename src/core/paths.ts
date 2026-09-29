@@ -10,3 +10,7 @@ export function getCloudMeterDir(targetPath: string): string {
 export function getWorkloadPath(targetPath: string): string {
   return path.join(getCloudMeterDir(targetPath), WORKLOAD_FILE);
 }
+
+export function getWorkloadV2Path(targetPath: string): string {
+  return path.join(getCloudMeterDir(targetPath), 'workload.v2.json');
+}

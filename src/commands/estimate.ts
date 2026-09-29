@@ -1,14 +1,19 @@
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { runScaleInterview, type EstimateOptions } from '../core/interviewer.js';
+import { runWorkloadInterview, type EstimateOptions } from '../core/interviewer.js';
+import { getWorkloadV2Path } from '../core/paths.js';
 import { resolveProjectDir } from '../core/validate.js';
 import { writeWorkload } from '../core/workload-io.js';
 import { loadConfig } from '../config/index.js';
 import { UsageError } from '../errors.js';
+import { writeArtifact } from '../persist/store.js';
 import { determineAWSTopology } from '../pricing/aws-sizer.js';
 import { calculateCost } from '../pricing/calculator.js';
 import { printJsonEstimate } from '../reporting/formatter.js';
+import { renderWorkload } from '../reporting/workload-report.js';
 import { enforceBudgetGate } from '../analysis/budget.js';
+import { ASSUMPTIONS_VERSION } from '../workload/defaults.js';
+import { WORKLOAD_V2_DEF } from '../workload/store.js';
 
 export async function runEstimateCommand(targetPath: string = '.', options: EstimateOptions = {}) {
   const absolutePath = resolveProjectDir(targetPath);
@@ -21,7 +26,7 @@ export async function runEstimateCommand(targetPath: string = '.', options: Esti
     console.log(chalk.gray(`Target: ${absolutePath}\n`));
   }
 
-  const workload = await runScaleInterview(absolutePath, options);
+  const { legacy: workload, resolved } = await runWorkloadInterview(absolutePath, options);
   const resources = determineAWSTopology(workload);
 
   if (resources.length === 0) {
@@ -34,12 +39,12 @@ export async function runEstimateCommand(targetPath: string = '.', options: Esti
   const pricingResult = calculateCost(resources, workload.deploymentRegion);
 
   if (options.json) {
-    printJsonEstimate(workload, pricingResult);
+    printJsonEstimate(workload, pricingResult, resolved);
   } else {
     console.log(chalk.green.bold('\n✓ AWS Cost Estimate\n'));
 
     if (workload.sizingApproach === 'traffic-based') {
-      console.log(chalk.gray(`Sizing:   Traffic-based (${workload.monthlyActiveUsers.toLocaleString()} MAU, ${workload.trafficPattern})`));
+      console.log(chalk.gray(`Sizing:   Traffic-based (${workload.monthlyActiveUsers.toLocaleString()} MAU, ${resolved.model.trafficShape} traffic)`));
     } else {
       console.log(chalk.gray('Sizing:   Resource-based (explicit instance tiers)'));
     }
@@ -68,7 +73,9 @@ export async function runEstimateCommand(targetPath: string = '.', options: Esti
     ]);
 
     console.log(table.toString());
-    console.log(chalk.yellow('\n⚠ Compute and database only. Load balancer, NAT gateway, storage, logging and data transfer are NOT included yet.'));
+    console.log(renderWorkload(resolved));
+    console.log(chalk.yellow('\n⚠ Sizing still uses simple user-count tiers: the workload above is recorded but does not size resources yet.'));
+    console.log(chalk.yellow('⚠ Compute and database only. Load balancer, NAT gateway, storage, logging and data transfer are NOT included yet.'));
     console.log(chalk.gray('* Baseline estimate; actual costs vary with traffic, storage growth and AWS pricing updates.\n'));
   }
 
@@ -76,6 +83,14 @@ export async function runEstimateCommand(targetPath: string = '.', options: Esti
   await enforceBudgetGate(absolutePath, pricingResult);
 
   const savedTo = await writeWorkload(absolutePath, workload);
+  await writeArtifact(WORKLOAD_V2_DEF, getWorkloadV2Path(absolutePath), {
+    model: resolved.model,
+    assumptions: resolved.assumptions,
+    assumptionsVersion: ASSUMPTIONS_VERSION,
+    confidence: resolved.confidence,
+    sanity: resolved.sanity,
+  });
+
   if (!options.json) {
     console.log(chalk.gray(`💾 Workload model saved to ${savedTo}\n`));
   }

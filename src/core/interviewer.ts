@@ -2,27 +2,58 @@ import { confirm, select, input } from '../ui/prompts.js';
 import chalk from 'chalk';
 import ora from 'ora';
 import { getAIWorkloadEstimate } from '../ai/advisor.js';
-import { detectTopology } from '../detectors/topology-detector.js';
+import { toLegacyTopology } from '../detectors/topology-detector.js';
 import { UsageError } from '../errors.js';
+import { type Quantity, exact } from '../model/quantity.js';
+import type { Tier, TrafficShape } from '../model/workload.js';
+import { renderScan } from '../reporting/scan-report.js';
+import { type ScanResult, scanProject } from '../scan/index.js';
 import {
-  KNOWN_REGIONS, parseDatabase, parseFramework, parseMau, parseOrm, parsePattern,
-  parseProvider, parseRegion, parseSizing, parseSku,
-} from './validate.js';
+  type Question, type Mode, parseAnswer, selectQuestions,
+} from '../workload/questions.js';
+import { UNITS } from '../workload/defaults.js';
+import { loadWorkloadFile } from '../workload/file.js';
+import { formatHumanNumber } from '../workload/numbers.js';
+import { type PartialInputs, type ResolvedWorkload, applicabilityOf, resolveWorkload } from '../workload/resolve.js';
 import type { ExplicitResourceSpec, TopologyResult, WorkloadModel } from '../types.js';
+import {
+  parseDatabase, parseFramework, parseMau, parseOrm, parsePattern, parseProvider, parseRegion,
+  parseRequestsPerUser, parseShape, parseSizing, parseSku, parseTier,
+} from './validate.js';
 
 export interface EstimateOptions {
   ci?: boolean;
   mau?: number | string;
+  requestsPerUser?: number | string;
+  /** Legacy alias: steady | spikey. Prefer `shape`. */
   pattern?: string;
+  shape?: string;
+  tier?: string;
   region?: string;
   json?: boolean;
   framework?: string;
   orm?: string;
   database?: string;
   provider?: string;
-  sizing?: 'resource-based' | 'traffic-based';
+  sizing?: string;
   computeSku?: string;
   dbSku?: string;
+  /** Expert mode: read the workload from a JSON file. */
+  workloadFile?: string;
+  /** Ask the additional (detailed) questions. */
+  detailed?: boolean;
+  /** Ask nothing; use documented defaults for everything not given as a flag or in the file. */
+  infer?: boolean;
+  /** Downgrade "implausibly large" input errors to warnings. */
+  allowExtreme?: boolean;
+}
+
+export interface InterviewResult {
+  /** The simple model the current pricing engine and Terraform generator consume. */
+  legacy: WorkloadModel;
+  /** The full workload model: inputs with provenance, derived traffic, assumptions, confidence. */
+  resolved: ResolvedWorkload;
+  scan: ScanResult;
 }
 
 const COMPUTE_SKU_OPTIONS = [
@@ -36,16 +67,22 @@ const DATABASE_SKU_OPTIONS = [
   { value: 'docdb-t4g-medium', name: 'DocumentDB db.t4g.medium (MongoDB)' },
 ];
 
-interface ParsedCiOptions {
+interface Prepared {
   sizingApproach: WorkloadModel['sizingApproach'];
-  monthlyActiveUsers: number;
-  trafficPattern: WorkloadModel['trafficPattern'];
-  deploymentRegion: string;
-  cloudProvider: WorkloadModel['cloudProvider'];
+  sizingExplicit: boolean;
+  user: PartialInputs;
+  shape?: TrafficShape;
+  tier?: Tier;
+  region?: string;
 }
 
-/** Validates every --ci flag. Pure and synchronous so it can run before the (slower) codebase scan. */
-function parseCiOptions(options: EstimateOptions): ParsedCiOptions {
+const shapeFromPattern = (pattern: 'steady' | 'spikey'): TrafficShape => (pattern === 'spikey' ? 'spiky' : 'steady');
+
+/**
+ * Validates every flag and the optional workload file. Runs before the (slower) codebase scan so a typo
+ * fails in milliseconds and nothing is written.
+ */
+async function prepare(options: EstimateOptions): Promise<Prepared> {
   const sizingApproach = parseSizing(options.sizing);
 
   if (sizingApproach === 'traffic-based') {
@@ -53,12 +90,6 @@ function parseCiOptions(options: EstimateOptions): ParsedCiOptions {
       throw new UsageError(
         '--compute-sku / --db-sku can only be used with --sizing resource-based.',
         'Add --sizing resource-based, or remove the SKU flags.'
-      );
-    }
-    if (options.mau === undefined) {
-      throw new UsageError(
-        '--mau is required when running in non-interactive --ci mode with traffic-based sizing.',
-        'Example: cloud-meter estimate . --ci --mau 50000'
       );
     }
   } else {
@@ -69,126 +100,214 @@ function parseCiOptions(options: EstimateOptions): ParsedCiOptions {
   if (options.framework) parseFramework(options.framework);
   if (options.orm) parseOrm(options.orm);
   if (options.database) parseDatabase(options.database);
+  parseProvider(options.provider);
 
-  return {
-    sizingApproach,
-    monthlyActiveUsers: sizingApproach === 'traffic-based' ? parseMau(options.mau) : 0,
-    trafficPattern: parsePattern(options.pattern),
-    deploymentRegion: parseRegion(options.region),
-    cloudProvider: parseProvider(options.provider),
-  };
+  const file = options.workloadFile ? await loadWorkloadFile(options.workloadFile) : undefined;
+  const user: PartialInputs = { ...file?.inputs };
+
+  if (options.mau !== undefined) user.mau = exact(parseMau(options.mau), UNITS.mau, 'user');
+  if (options.requestsPerUser !== undefined) {
+    user.requestsPerUserPerDay = exact(parseRequestsPerUser(options.requestsPerUser), UNITS.requestsPerUserPerDay, 'user');
+  }
+
+  let shape: TrafficShape | undefined = file?.shape;
+  if (options.pattern !== undefined) shape = shapeFromPattern(parsePattern(options.pattern));
+  if (options.shape !== undefined) {
+    const explicit = parseShape(options.shape);
+    if (options.pattern !== undefined && shape !== explicit) {
+      throw new UsageError(`--pattern ${options.pattern} conflicts with --shape ${options.shape}.`, 'Use --shape only; --pattern is the older spelling.');
+    }
+    shape = explicit;
+  }
+
+  const tier = options.tier !== undefined ? parseTier(options.tier) : file?.tier;
+  const region = options.region !== undefined ? parseRegion(options.region) : file?.region;
+
+  if (
+    options.ci && sizingApproach === 'traffic-based' && !options.infer && user.mau === undefined
+  ) {
+    throw new UsageError(
+      '--mau is required when running in non-interactive --ci mode with traffic-based sizing.',
+      'Example: cloud-meter estimate . --ci --mau 50000   (or pass --workload <file>, or --infer to use documented defaults)'
+    );
+  }
+
+  return { sizingApproach, sizingExplicit: options.sizing !== undefined, user, shape, tier, region };
+}
+
+/** Applies --framework/--orm/--database. Returns true if anything was overridden. */
+function applyTopologyFlags(topology: TopologyResult, options: EstimateOptions): boolean {
+  let overridden = false;
+  if (options.framework) { topology.framework = parseFramework(options.framework); overridden = true; }
+  if (options.orm) { topology.orm = parseOrm(options.orm); overridden = true; }
+  if (options.database) { topology.database = parseDatabase(options.database); overridden = true; }
+  return overridden;
 }
 
 export async function runScaleInterview(targetPath: string, options: EstimateOptions = {}): Promise<WorkloadModel> {
-  const ci = options.ci ? parseCiOptions(options) : undefined;
+  return (await runWorkloadInterview(targetPath, options)).legacy;
+}
+
+export async function runWorkloadInterview(targetPath: string, options: EstimateOptions = {}): Promise<InterviewResult> {
+  const prepared = await prepare(options);
+  const interactive = !options.ci;
 
   const spinner = ora({ text: chalk.cyan('Analyzing architecture...'), spinner: 'dots12', color: 'blue' }).start();
-  let topology: TopologyResult = await detectTopology(targetPath);
+  const scan = await scanProject(targetPath);
   spinner.succeed(chalk.green('Architecture analysis complete.'));
 
-  let isTopologyOverridden = false;
+  let topology: TopologyResult = toLegacyTopology(scan.architecture, scan.confidence);
+  let isTopologyOverridden = applyTopologyFlags(topology, options);
 
-  if (ci) {
-    if (options.framework) {
-      topology.framework = parseFramework(options.framework);
+  if (interactive) {
+    console.log(renderScan(scan, false));
+    const isCorrect = await confirm({ message: 'Does this architecture look correct?', default: true });
+    if (!isCorrect) {
       isTopologyOverridden = true;
+      topology = await promptTopologyOverrides(topology);
     }
-    if (options.orm) {
-      topology.orm = parseOrm(options.orm);
-      isTopologyOverridden = true;
-    }
-    if (options.database) {
-      topology.database = parseDatabase(options.database);
-      isTopologyOverridden = true;
-    }
-
-    const explicitResources = ci.sizingApproach === 'resource-based'
-      ? buildExplicitResourcesFromFlags(topology, options)
-      : undefined;
-
-    return {
-      topology,
-      isTopologyOverridden,
-      sizingApproach: ci.sizingApproach,
-      monthlyActiveUsers: ci.monthlyActiveUsers,
-      trafficPattern: ci.trafficPattern,
-      deploymentRegion: ci.deploymentRegion,
-      cloudProvider: ci.cloudProvider,
-      explicitResources,
-    };
   }
 
-  console.log('\n--- Architecture Profile (from analysis) ---');
-  console.log(`Framework:       ${topology.framework}`);
-  console.log(`ORM:             ${topology.orm}`);
-  console.log(`Database:        ${topology.database}`);
-  console.log(`Server Runtime:  ${topology.hasServerRuntime ? 'Yes' : 'No'}`);
-  console.log(`Confidence:      ${topology.confidenceScore}/100`);
-  console.log(chalk.gray(`Source:          ${targetPath}\n`));
-
-  const isCorrect = await confirm({
-    message: 'Does this architecture look correct?',
-    default: true,
-  });
-
-  if (!isCorrect) {
-    isTopologyOverridden = true;
-    topology = await promptTopologyOverrides(topology);
+  // --- Sizing approach
+  let sizingApproach = prepared.sizingApproach;
+  if (interactive && options.detailed && !prepared.sizingExplicit) {
+    console.log('\n--- Sizing Approach ---');
+    sizingApproach = await select({
+      message: 'How would you like to size your infrastructure?',
+      choices: [
+        { value: 'traffic-based', name: 'Traffic-based (calculate resources from your workload)' },
+        { value: 'resource-based', name: 'Resource-based (I will choose instance sizes directly)' },
+      ],
+    }) as WorkloadModel['sizingApproach'];
   }
 
-  console.log('\n--- Sizing Approach ---');
-
-  const sizingApproach = await select({
-    message: 'How would you like to size your infrastructure?',
-    choices: [
-      { value: 'traffic-based', name: 'Traffic-based (calculate resources from MAU & traffic pattern)' },
-      { value: 'resource-based', name: 'Resource-based (I will choose instance sizes directly)' },
-    ],
-  }) as 'resource-based' | 'traffic-based';
-
-  let monthlyActiveUsers = 0;
-  let trafficPattern: 'steady' | 'spikey' = 'steady';
   let explicitResources: ExplicitResourceSpec[] | undefined;
-
   if (sizingApproach === 'resource-based') {
-    explicitResources = await promptExplicitResources(topology);
-    monthlyActiveUsers = 0;
-    trafficPattern = 'steady';
-  } else {
-    const trafficInputs = await collectTrafficInputs(topology);
-    monthlyActiveUsers = trafficInputs.monthlyActiveUsers;
-    trafficPattern = trafficInputs.trafficPattern;
+    explicitResources = interactive && !options.computeSku && !options.dbSku
+      ? await promptExplicitResources(topology)
+      : buildExplicitResourcesFromFlags(topology, options);
   }
 
-  const deploymentRegion = (await input({
-    message: 'Primary Deployment Region (e.g. us-east-1)?',
-    default: 'us-east-1',
-    validate: (val) => KNOWN_REGIONS.has(val.trim().toLowerCase()) || 'Enter a valid AWS region id, e.g. us-east-1 or eu-central-1',
-  })).trim().toLowerCase();
+  // --- Workload
+  const user: PartialInputs = { ...prepared.user };
+  const inferred: PartialInputs = {};
+  let shape = prepared.shape;
+  let tier = prepared.tier;
+  let region = prepared.region;
 
-  const rawProvider = await select({
-    message: 'Which Cloud Provider would you like to target?',
-    choices: [
-      { value: 'aws', name: 'AWS (Ready)' },
-      { value: 'gcp', name: 'GCP (Coming Soon)' },
-      { value: 'azure', name: 'Azure (Coming Soon)' },
-    ],
+  const databaseKnown = topology.database !== 'unknown' && topology.database !== 'sqlite';
+  const hint = { ...applicabilityOf(scan.architecture, 'steady'), businessHours: false };
+  if (databaseKnown) hint.database = true;
+
+  if (interactive && !options.infer) {
+    console.log('\n--- Workload ---');
+
+    if (sizingApproach === 'traffic-based' && user.mau === undefined && process.env.GEMINI_API_KEY) {
+      const suggestion = await offerAiSuggestion(topology);
+      if (suggestion) {
+        inferred.mau = suggestion.mau;
+        shape ??= suggestion.shape;
+      }
+    }
+
+    const mode: Mode = options.detailed ? 'detailed' : 'quick';
+    const questions = sizingApproach === 'resource-based'
+      ? selectQuestions('quick', hint).filter((q) => q.field === 'region')
+      : selectQuestions(mode, hint);
+
+    for (const question of questions) {
+      const alreadyKnown =
+        (question.field === 'shape' && shape !== undefined) ||
+        (question.field === 'tier' && tier !== undefined) ||
+        (question.field === 'region' && region !== undefined) ||
+        (question.kind === 'number' && (user[question.field as keyof PartialInputs] !== undefined || inferred[question.field as keyof PartialInputs] !== undefined));
+      if (alreadyKnown) continue;
+
+      const answer = parseAnswer(question, await ask(question));
+      if (answer.kind === 'value') user[answer.field] = answer.quantity;
+      else if (answer.kind === 'shape') shape = answer.value;
+      else if (answer.kind === 'tier') tier = answer.value;
+      else if (answer.kind === 'region') region = answer.value;
+    }
+  }
+
+  const resolved = resolveWorkload({
+    shape: shape ?? 'business-hours',
+    tier: tier ?? 'production',
+    region: region ?? 'us-east-1',
+    user,
+    inferred,
+    architecture: scan.architecture,
+    applicability: databaseKnown ? { database: true } : undefined,
+    allowExtreme: options.allowExtreme,
   });
 
-  if (rawProvider === 'gcp' || rawProvider === 'azure') {
-    console.log(chalk.yellow(`\n⚠ ${rawProvider.toUpperCase()} cost estimation is currently in development. Falling back to AWS for this estimate.\n`));
-  }
-
-  return {
+  const legacy: WorkloadModel = {
     topology,
     isTopologyOverridden,
     sizingApproach,
-    monthlyActiveUsers,
-    trafficPattern,
-    deploymentRegion,
+    monthlyActiveUsers: sizingApproach === 'traffic-based' ? Math.round(resolved.model.inputs.mau!.expected) : 0,
+    trafficPattern: resolved.model.trafficShape === 'spiky' ? 'spikey' : 'steady',
+    deploymentRegion: resolved.model.region,
     cloudProvider: 'aws',
     explicitResources,
   };
+
+  return { legacy, resolved, scan };
+}
+
+/** Asks one question. Blank means "use the default"; choices include an explicit "I don't know" entry. */
+async function ask(question: Question): Promise<string> {
+  if (question.kind === 'choice') {
+    const chosen = await select({
+      message: question.message,
+      choices: [...question.choices!, { value: '', name: "I don't know (use the default)" }],
+    });
+    return String(chosen);
+  }
+
+  return input({
+    message: `${question.message} ${chalk.gray('(Enter = default)')}`,
+    validate: (raw: string) => {
+      try {
+        parseAnswer(question, raw);
+        return true;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    },
+  });
+}
+
+/**
+ * Optional AI suggestion. Off by default and disclosed: the description and the detected stack are sent to
+ * Google Gemini. The suggestion is advisory (source "inferred"); the user must accept it.
+ */
+async function offerAiSuggestion(topology: TopologyResult): Promise<{ mau: Quantity; shape: TrafficShape } | undefined> {
+  const use = await confirm({
+    message: 'Use AI to suggest your user count and traffic shape? (sends your description and detected stack to Google Gemini)',
+    default: false,
+  });
+  if (!use) return undefined;
+
+  const description = await input({ message: 'Describe your application, target audience, and expected usage:' });
+  const spinner = ora({ text: chalk.cyan('AI is analyzing your workload...'), spinner: 'dots12', color: 'blue' }).start();
+  const result = await getAIWorkloadEstimate(topology, description);
+  spinner.stop();
+
+  if (!result) {
+    console.log(chalk.yellow('AI analysis failed or timed out. Continuing with your own answers.'));
+    return undefined;
+  }
+
+  const mau = Math.max(1, Math.round(result.estimatedMAU));
+  const accept = await confirm({
+    message: `AI suggests ${formatHumanNumber(mau)} monthly users (${result.trafficPattern}). This is a guess, not a measurement. Use it?`,
+    default: false,
+  });
+  if (!accept) return undefined;
+
+  return { mau: exact(mau, UNITS.mau, 'inferred'), shape: shapeFromPattern(result.trafficPattern) };
 }
 
 async function promptTopologyOverrides(topology: TopologyResult): Promise<TopologyResult> {
@@ -267,84 +386,6 @@ async function promptExplicitResources(topology: TopologyResult): Promise<Explic
   }
 
   return resources;
-}
-
-async function collectTrafficInputs(topology: TopologyResult): Promise<{
-  monthlyActiveUsers: number;
-  trafficPattern: 'steady' | 'spikey';
-}> {
-  console.log('\n--- Scale & Workload Profile ---');
-
-  let monthlyActiveUsers: number | undefined;
-  let trafficPattern: 'steady' | 'spikey' | undefined;
-
-  const estimateMethod = await select({
-    message: 'Do you know your expected traffic scale, or would you like AI to help estimate it?',
-    choices: [
-      { value: 'manual', name: 'I will provide my own estimates (Manual)' },
-      { value: 'ai', name: 'Help me estimate using AI' },
-    ],
-  });
-
-  if (estimateMethod === 'ai') {
-    if (!process.env.GEMINI_API_KEY) {
-      console.log(chalk.yellow('⚠ GEMINI_API_KEY not found in environment. Falling back to manual estimation.'));
-    } else {
-      const description = await input({
-        message: 'Describe your application, target audience, and expected usage:',
-      });
-
-      const spinner = ora({
-        text: chalk.cyan('AI is analyzing your workload...'),
-        spinner: 'dots12',
-        color: 'blue',
-      }).start();
-      const aiResult = await getAIWorkloadEstimate(topology, description);
-      spinner.succeed(chalk.green('AI analysis complete!'));
-
-      if (aiResult) {
-        const accept = await confirm({
-          message: `AI Estimate: ${aiResult.estimatedMAU.toLocaleString()} MAU (${aiResult.trafficPattern}). Accept this baseline?`,
-          default: true,
-        });
-
-        if (accept) {
-          monthlyActiveUsers = aiResult.estimatedMAU;
-          trafficPattern = aiResult.trafficPattern;
-        }
-      } else {
-        console.log(chalk.yellow('⚠ AI analysis failed or timed out. Falling back to manual estimation.'));
-      }
-    }
-  }
-
-  if (monthlyActiveUsers === undefined) {
-    const rawMau = await input({
-      message: 'Estimated Monthly Active Users (MAU)?',
-      default: '10000',
-      validate: (val) => {
-        try {
-          parseMau(val);
-          return true;
-        } catch (error) {
-          return (error as Error).message;
-        }
-      },
-    });
-    monthlyActiveUsers = parseMau(rawMau);
-  }
-
-  if (trafficPattern === undefined) {
-    trafficPattern = await select({
-      message: 'How would you describe your traffic pattern?',
-      choices: [
-        { value: 'steady', name: 'Steady (Consistent predictable traffic)' },
-        { value: 'spikey', name: 'Spikey (Sudden bursts, e.g. viral events or sales)' },
-      ],
-    }) as 'steady' | 'spikey';
-  }
-
-  return { monthlyActiveUsers, trafficPattern };
 }
 
 function buildExplicitResourcesFromFlags(

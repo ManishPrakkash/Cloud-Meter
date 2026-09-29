@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { UsageError } from '../errors.js';
 import { AWS_PRICING_CATALOG } from '../pricing/catalog.js';
+import { TIERS, TRAFFIC_SHAPES, type Tier, type TrafficShape } from '../model/workload.js';
 import type { ExplicitResourceSpec, SizingApproach, TopologyResult } from '../types.js';
+import { parseHumanNumber } from '../workload/numbers.js';
 
 export const FRAMEWORKS: readonly TopologyResult['framework'][] = ['express', 'nextjs', 'nestjs', 'fastify', 'koa', 'hono', 'unknown'];
 export const ORMS: readonly TopologyResult['orm'][] = ['prisma', 'drizzle', 'kysely', 'typeorm', 'sequelize', 'mongoose', 'none'];
@@ -36,20 +38,13 @@ function oneOf<T extends string>(flag: string, value: string, allowed: readonly 
 
 export function parseMau(raw: number | string | undefined, flag = '--mau'): number {
   if (raw === undefined || raw === '') {
-    throw new UsageError(`${flag} is required.`, 'Provide a positive whole number, e.g. --mau 50000');
+    throw new UsageError(`${flag} is required.`, 'Provide a positive whole number, e.g. --mau 50000 or --mau 50k');
   }
 
-  let value: number;
-  if (typeof raw === 'number') {
-    value = raw;
-  } else {
-    const text = raw.trim().replace(/[,_]/g, '');
-    if (!/^\d+$/.test(text)) {
-      throw new UsageError(`Invalid value for ${flag}: "${raw}".`, 'Provide a positive whole number, e.g. --mau 50000');
-    }
-    value = Number(text);
+  const value = typeof raw === 'number' ? raw : parseHumanNumber(raw);
+  if (value === undefined) {
+    throw new UsageError(`Invalid value for ${flag}: "${raw}".`, 'Provide a positive whole number, e.g. --mau 50000 or --mau 50k');
   }
-
   if (!Number.isFinite(value) || !Number.isInteger(value) || value < 1) {
     throw new UsageError(`Invalid value for ${flag}: "${raw}".`, 'Monthly active users must be a whole number of at least 1.');
   }
@@ -60,6 +55,23 @@ export function parseMau(raw: number | string | undefined, flag = '--mau'): numb
     );
   }
   return value;
+}
+
+/** Requests per active user per day: a positive number (fractions allowed, e.g. 0.5 for occasional users). */
+export function parseRequestsPerUser(raw: number | string, flag = '--requests-per-user'): number {
+  const value = typeof raw === 'number' ? raw : parseHumanNumber(raw);
+  if (value === undefined || !Number.isFinite(value) || value <= 0) {
+    throw new UsageError(`Invalid value for ${flag}: "${raw}".`, 'Provide a positive number, e.g. --requests-per-user 50');
+  }
+  return value;
+}
+
+export function parseShape(raw: string): TrafficShape {
+  return oneOf('--shape', raw, TRAFFIC_SHAPES);
+}
+
+export function parseTier(raw: string): Tier {
+  return oneOf('--tier', raw, TIERS);
 }
 
 export function parsePattern(raw: string | undefined): 'steady' | 'spikey' {
