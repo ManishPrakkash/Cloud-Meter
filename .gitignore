@@ -31,3 +31,8 @@ coverage/
 # Packed tarballs
 *.tgz
 instructions
+TEST/
+
+# Generated output / local tooling
+cloud-meter-out/
+.kilo/

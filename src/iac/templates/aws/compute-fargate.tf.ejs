@@ -12,6 +12,11 @@ resource "aws_lb_target_group" "main" {
   protocol    = "HTTP"
   vpc_id      = aws_vpc.main.id
   target_type = "ip"
+
+  health_check {
+    path    = "/"
+    matcher = "200-399"
+  }
 }
 
 resource "aws_lb_listener" "http" {
@@ -45,6 +50,11 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/cloud-meter-app"
+  retention_in_days = 30
+}
+
 resource "aws_ecs_cluster" "main" {
   name = "cloud-meter-cluster"
 }
@@ -60,9 +70,18 @@ resource "aws_ecs_task_definition" "app" {
   container_definitions = jsonencode([
     {
       name      = "app"
-      # REPLACE WITH YOUR ACTUAL DOCKER IMAGE E.G. from ECR
+      # PLACEHOLDER: replace with your own image (e.g. from ECR).
+      # It must listen on port <%= app_port %> and answer GET / with a 2xx/3xx, or the load balancer health check fails.
       image     = "amazon/amazon-ecs-sample"
       essential = true
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.app.name
+          "awslogs-region"        = "<%= region %>"
+          "awslogs-stream-prefix" = "app"
+        }
+      }
       portMappings = [
         {
           containerPort = <%= app_port %>

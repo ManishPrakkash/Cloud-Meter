@@ -6,42 +6,51 @@ export interface SizedResource {
   isSpikey: boolean;
 }
 
+function hasComputeNeed(topology: WorkloadModel['topology']): boolean {
+  return topology.hasServerRuntime || topology.framework !== 'unknown';
+}
+
+function hasDatabaseNeed(topology: WorkloadModel['topology']): boolean {
+  return topology.database !== 'unknown' && topology.database !== 'sqlite';
+}
+
 export function determineAWSTopology(workload: WorkloadModel): SizedResource[] {
+  if (workload.sizingApproach === 'resource-based' && workload.explicitResources?.length) {
+    return workload.explicitResources.map((resource) => ({
+      type: resource.type,
+      sku: resource.sku,
+      isSpikey: workload.trafficPattern === 'spikey',
+    }));
+  }
+
   const resources: SizedResource[] = [];
   const { topology, monthlyActiveUsers, trafficPattern } = workload;
   const isHighTraffic = monthlyActiveUsers >= 10000;
   const isSpikey = trafficPattern === 'spikey';
 
-  // 1. Compute Sizing
-  if (['express', 'nextjs', 'nestjs'].includes(topology.framework)) {
-    // We use Fargate
+  if (hasComputeNeed(topology)) {
     resources.push({
       type: 'compute',
       sku: isHighTraffic ? 'fargate-small' : 'fargate-micro',
-      isSpikey
+      isSpikey,
     });
   }
 
-  // 2. Database Sizing
-  if (topology.database === 'postgres' || topology.database === 'mysql') {
-    // We use RDS
-    resources.push({
-      type: 'database',
-      sku: isHighTraffic ? 'rds-t4g-medium' : 'rds-t4g-micro',
-      isSpikey
-    });
-  } else if (topology.database === 'mongodb') {
-    // We use DocumentDB
-    // DocDB doesn't have a micro instance easily available in all regions in our model, so we default to medium for this MVP if they exceed micro bounds, but let's map it based on instruction: 
-    // Instructions: "If MAU < 10,000, map to db.t4g.micro. If MAU >= 10,000 map to db.t4g.medium."
-    // We will just map it to docdb-t4g-medium if high traffic, otherwise we can assume the micro one is same price as RDS or we just fallback to medium if micro isn't explicitly defined for DocDB in our catalog.
-    // Wait, the catalog instructions said: "Database (RDS/DocDB): Include db.t4g.micro (approx $13/mo) and db.t4g.medium (approx $50/mo)."
-    // So we can use the same sku prefix or a dedicated one.
-    resources.push({
-      type: 'database',
-      sku: isHighTraffic ? 'docdb-t4g-medium' : 'rds-t4g-micro', // Re-using rds micro for small docdb to match $13
-      isSpikey
-    });
+  if (hasDatabaseNeed(topology)) {
+    if (topology.database === 'mongodb') {
+      resources.push({
+        type: 'database',
+        // DocumentDB has no micro tier; db.t4g.medium is its smallest supported burstable class.
+        sku: 'docdb-t4g-medium',
+        isSpikey,
+      });
+    } else {
+      resources.push({
+        type: 'database',
+        sku: isHighTraffic ? 'rds-t4g-medium' : 'rds-t4g-micro',
+        isSpikey,
+      });
+    }
   }
 
   return resources;

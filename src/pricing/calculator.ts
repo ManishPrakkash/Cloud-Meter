@@ -24,29 +24,28 @@ export function calculateCost(resources: SizedResource[], requestedRegion: strin
   }
 
   const items: CalculatedCost[] = [];
-  let totalMonthlyCost = 0;
+  let totalMonthlyCostCents = 0;
 
   for (const resource of resources) {
     const pricing = getPricing(regionUsed, resource.sku);
-    let cost = pricing.monthlyRate; // 730 hours baseline
+    let costCents = Math.round(pricing.monthlyRate * 100);
 
     // If it's a database and traffic is spikey, add 20% buffer
     if (resource.type === 'database' && resource.isSpikey) {
-      cost = cost * 1.20;
+      costCents = Math.round(costCents * 1.20);
     }
 
-    // Convert to cents to avoid JS floating point math issues, then back to dollars
-    cost = Math.round(cost * 100) / 100;
+    const costDollars = costCents / 100;
 
     items.push({
       description: pricing.description,
-      monthlyCost: cost
+      monthlyCost: costDollars
     });
 
-    totalMonthlyCost += cost;
+    totalMonthlyCostCents += costCents;
   }
 
-  totalMonthlyCost = Math.round(totalMonthlyCost * 100) / 100;
+  const totalMonthlyCost = totalMonthlyCostCents / 100;
 
   return {
     items,

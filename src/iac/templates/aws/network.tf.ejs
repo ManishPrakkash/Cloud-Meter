@@ -38,6 +38,7 @@ resource "aws_subnet" "private_2" {
   availability_zone = data.aws_availability_zones.available.names[1]
 }
 
+<% if (locals.app_port) { -%>
 resource "aws_eip" "nat" {
   domain = "vpc"
 }
@@ -47,6 +48,7 @@ resource "aws_nat_gateway" "main" {
   subnet_id     = aws_subnet.public_1.id
   depends_on    = [aws_internet_gateway.main]
 }
+<% } -%>
 
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
@@ -68,10 +70,12 @@ resource "aws_route_table_association" "public_2" {
 
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
+<% if (locals.app_port) { -%>
   route {
     cidr_block     = "0.0.0.0/0"
     nat_gateway_id = aws_nat_gateway.main.id
   }
+<% } -%>
 }
 
 resource "aws_route_table_association" "private_1" {

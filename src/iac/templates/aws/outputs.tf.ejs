@@ -8,7 +8,7 @@ output "alb_dns_name" {
 <% if (locals.db_port) { %>
 output "database_address" {
   description = "The connection endpoint for the database"
-  value       = aws_db_instance.main.address
+  value       = <%= db_engine === 'docdb' ? 'aws_docdb_cluster.main.endpoint' : 'aws_db_instance.main.address' %>
 }
 
 output "database_password" {

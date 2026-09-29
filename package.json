@@ -1,18 +1,14 @@
 {
   "name": "cloud-meter",
   "version": "0.1.1",
-  "description": "Production-grade backend pagination analyzer CLI.",
+  "description": "Production-grade AI-Assisted Infrastructure Estimator and IaC Generator.",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "bin": {
     "cloud-meter": "bin/cloud-meter.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsx src/bin.ts analyze .",
-    "analyze": "tsx src/bin.ts analyze .",
-    "analyze:guided": "tsx src/bin.ts analyze",
+    "build": "node scripts/generate-ec2-catalog.mjs && tsc -p tsconfig.json && node scripts/copy-templates.mjs",
+    "dev": "tsx src/bin.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build",
@@ -20,45 +16,40 @@
     "release:patch": "npm version patch && npm publish",
     "release:minor": "npm version minor && npm publish",
     "release:major": "npm version major && npm publish",
-    "postinstall": "node -e \"console.log(['','  \\u2601  Cloud Meter installed successfully!','','  Get started:','    $ cloud-meter                     # Welcome guide','    $ cloud-meter analyze ./backend    # Scan your backend','    $ cloud-meter recommend           # View fix recipes','    $ cloud-meter --help              # All commands',''].join('\\n'));\""
+    "postinstall": "node -e \"console.log(['','  \\u2601  Cloud-Meter installed successfully!','','  Get started:','    $ cloud-meter                     # Welcome guide','    $ cloud-meter estimate .          # Estimate AWS workload','    $ cloud-meter generate .          # Generate Terraform','    $ cloud-meter --help              # All commands',''].join('\\n'));\""
   },
   "files": [
     "dist",
     "bin"
   ],
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
-  },
   "author": "Manish Prakkash",
   "license": "MIT",
   "dependencies": {
     "@babel/parser": "^7.28.0",
     "@babel/traverse": "^7.28.0",
+    "@google/genai": "^2.12.0",
     "@inquirer/prompts": "^7.8.4",
+    "asciichart": "^1.5.25",
     "chalk": "^5.4.1",
-    "cli-progress": "^3.12.0",
     "cli-table3": "^0.6.5",
     "commander": "^14.0.1",
-    "consola": "^3.4.2",
-    "cosmiconfig": "^9.0.0",
     "ejs": "^6.0.1",
-    "figlet": "^1.9.3",
     "fs-extra": "^11.3.6",
-    "glob": "^11.0.3",
     "gradient-string": "^3.0.0",
+    "ignore": "^7.0.10",
+    "log-update": "^8.0.0",
     "ora": "^9.0.0",
-    "ts-morph": "^25.0.1"
+    "pidusage": "^4.0.1",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@types/asciichart": "^1.5.8",
     "@types/babel__traverse": "^7.28.0",
-    "@types/cli-progress": "^3.11.6",
     "@types/ejs": "^3.1.5",
     "@types/fs-extra": "^11.0.4",
     "@types/node": "^22.13.10",
+    "@types/pidusage": "^2.0.5",
+    "csv-parse": "^7.0.1",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^3.0.8"
@@ -72,11 +63,11 @@
   },
   "keywords": [
     "cli",
-    "pagination",
-    "analyzer",
-    "backend",
-    "audit",
-    "efficiency",
+    "aws",
+    "cost-estimation",
+    "terraform",
+    "iac",
+    "infrastructure",
     "cloud"
   ],
   "engines": {

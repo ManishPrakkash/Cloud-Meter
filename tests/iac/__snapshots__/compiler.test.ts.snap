@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`IaC Compiler > should compile Fargate and RDS terraform templates accurately 1`] = `
+exports[`IaC Compiler > compiles the Fargate + RDS (Postgres) stack 1`] = `
 "terraform {
   required_providers {
     aws = {
@@ -26,7 +26,7 @@ provider "aws" {
 "
 `;
 
-exports[`IaC Compiler > should compile Fargate and RDS terraform templates accurately 2`] = `
+exports[`IaC Compiler > compiles the Fargate + RDS (Postgres) stack 2`] = `
 "resource "aws_security_group" "alb" {
   name        = "alb-sg"
   description = "Allow inbound HTTP/HTTPS from anywhere"
@@ -76,7 +76,7 @@ resource "aws_security_group" "fargate" {
 
 resource "aws_security_group" "database" {
   name        = "database-sg"
-  description = "Allow inbound traffic from Fargate only"
+  description = "Allow inbound database traffic from the application tier only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
