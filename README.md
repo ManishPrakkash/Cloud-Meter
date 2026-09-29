@@ -1,11 +1,11 @@
 <p align="center">
-  <h1 align="center">☁️ Cloud Meter</h1>
+  <h1 align="center">☁️ Cloud-Meter</h1>
   <p align="center">
-    <strong>Production-grade backend pagination analyzer CLI</strong>
+    <strong>Production-grade AI-Assisted Infrastructure Estimator and IaC Generator</strong>
   </p>
   <p align="center">
-    Catch pagination anti-patterns, unbounded queries, and database scaling risks<br/>
-    before they hit production.
+    Analyze your backend codebase, interview your team for scale, estimate AWS pricing, <br/>
+    and automatically generate deterministic Terraform IaC.
   </p>
   <p align="center">
     <a href="https://www.npmjs.com/package/cloud-meter"><img src="https://img.shields.io/npm/v/cloud-meter.svg?style=flat-square" alt="npm version" /></a>
@@ -16,9 +16,9 @@
 
 ---
 
-## Why Cloud Meter?
+## Why Cloud-Meter?
 
-Most backend performance issues in production come from **poorly implemented pagination** — unbounded queries, deep offsets, missing limits, and unstable sorting. Cloud Meter statically analyzes your codebase (no runtime needed) and gives you an actionable score with fix recommendations.
+Estimating infrastructure costs and setting up initial Terraform definitions is tedious and error-prone. Cloud-Meter statically analyzes your codebase to understand your framework and database, conducts a guided interview for scale metrics (using AI to refine the model), accurately estimates your AWS monthly costs, and safely generates deployment-ready Terraform files.
 
 ## Quick Start
 
@@ -33,265 +33,111 @@ cloud-meter
 Or use without installing:
 
 ```bash
-npx cloud-meter analyze ./backend
+npx cloud-meter
 ```
-
-That's it. The CLI is fully self-guiding. Every command tells you what to run next.
 
 ## How It Works
 
-```
-cloud-meter analyze ./backend
-```
-
-Cloud Meter will:
-
-1. **Scan** your backend directory for JS/TS files, SQL queries, and ORM patterns
-2. **Detect** pagination strategies (offset, cursor, GraphQL relay, raw SQL)
-3. **Analyze** patterns using AST parsing — no code execution required
-4. **Score** your codebase from 0–100 based on severity of detected issues
-5. **Report** findings with root causes, fix recipes, and next actions
-
-## Commands
-
-### `cloud-meter` (no args)
-
-Shows a friendly **getting started** guide with numbered steps:
-
-```
-☁  Welcome to Cloud-Meter!
-   Production-grade backend pagination efficiency analyzer
-
-Getting started:
-────────────────────────────────────────────────────
-  1.  cloud-meter init            — Set up project config (optional)
-  2.  cloud-meter analyze <path>  — Scan your backend for pagination issues
-  3.  cloud-meter recommend       — View fix suggestions from analysis
-  4.  cloud-meter doctor          — Diagnose your setup
-```
-
----
-
-### `cloud-meter init`
-
-Sets up a `cloud-meter.config.json` in your project root via an interactive wizard. Configure once, skip flags forever.
-
+### Step 1: Estimate & Size
 ```bash
-cloud-meter init
+cloud-meter estimate .
 ```
+Cloud-Meter will:
+1. **Discover** your topology via AST parsing (detecting Express, Next.js, Prisma, Postgres, etc.).
+2. **Interview** you for Monthly Active Users (MAU) and Traffic Patterns.
+3. **Analyze** your workload via Google Gemini AI to refine context.
+4. **Size** your architecture with a built-in AWS SKU mapping (integer-cent arithmetic, `us-east-1` prices).
+5. **Enforce** financial guardrails if a budget is exceeded.
 
-**What it configures:**
-- Default analysis target path
-- Output mode (pretty / minimal / JSON)
-- Max allowed severity threshold (for CI gates)
-- Enforced pagination strategy (cursor / offset / none)
-- Directories to ignore
+> **What the estimate covers:** compute (Fargate) and database (RDS / DocumentDB) only. Load balancer, NAT gateway,
+> storage, logging and data transfer are **not** included yet, so the generated Terraform will cost more than the estimate.
+> Prices are a static `us-east-1` table; other regions are priced with `us-east-1` rates and flagged. Treat the number
+> as a rough baseline, not a quote.
 
-After setup, it suggests what to do next:
-```
-✔ Config saved → ./cloud-meter.config.json
-
-What's next?
-────────────────────────────────────────────────────
-  1.  cloud-meter analyze  — Run analysis using your saved config
-  2.  cloud-meter doctor   — Verify your environment
-  3.  cloud-meter config   — View your saved defaults anytime
-```
-
-> **When to use `init`:** Use it when you want to save project-level defaults — e.g., always analyze `./src/api` with minimal output and fail CI on critical findings. Your config is auto-loaded by all commands.
-
----
-
-### `cloud-meter analyze [path]`
-
-The core scanner. Runs the full pattern rulebook against your codebase.
-
+### Step 2: Generate Terraform
 ```bash
-# Interactive guided mode (recommended for first run)
-cloud-meter analyze
-
-# Direct scan
-cloud-meter analyze ./backend
-
-# Non-interactive CI mode
-cloud-meter analyze ./src --mode ci --json
-
-# Short summary
-cloud-meter analyze . --output minimal
-
-# Full colorful report
-cloud-meter analyze . --output pretty
+cloud-meter generate .
 ```
+Cloud-Meter will:
+1. **Read** your verified workload model from `.cloud-meter/workload.json`.
+2. **Compile** a VPC + Fargate (+ RDS or DocumentDB when the app has a database) stack from EJS templates. Apps without a database or without compute are supported.
+3. **Publish atomically**: nothing is written unless every file rendered, and files it does not own (Terraform state, `.terraform/`, your own `.tf` files) are never touched.
+4. **Validate** with the local `terraform` CLI when it is installed (run `terraform init` first for a full check).
 
-**Options:**
-| Flag | Description |
-|---|---|
-| `--json` | Machine-readable JSON output |
-| `-o, --output <mode>` | `pretty` \| `json` \| `minimal` |
-| `--mode <mode>` | `dev` \| `ci` \| `deep` |
-| `--interactive` | Force guided prompts |
-| `--no-interactive` | Skip all prompts |
-| `--summary-only` | Print only the score summary |
-| `--verbose` | Include debug details |
+The container image in the generated task definition is a placeholder; set your own image before `terraform apply`.
 
-After analysis, it tells you what to do next:
-```
-What's next?
-────────────────────────────────────────────────────
-  →  cloud-meter recommend    — View code fix recipes from this analysis
-  →  cloud-meter analyze --json  — Export results for CI/CD pipelines
-  →  cloud-meter doctor       — Diagnose environment & config issues
-```
+## CI/CD Integration (Headless Mode)
 
----
+Cloud-Meter is designed to run seamlessly in automated pipelines (GitHub Actions, GitLab CI, etc.). 
 
-### `cloud-meter recommend`
+### The Budget Gate
+You can enforce strict architectural budgets by creating a `cloud-meter.config.json` in your project root:
 
-Displays deep code fix recommendations cached from your last `analyze` run.
-
-```bash
-cloud-meter recommend
-```
-
-If you haven't analyzed yet, it guides you:
-```
-  ⚠  No analysis cache found.
-     Recommendations are generated from previous analysis runs.
-
-  How to get recommendations:
-  1.  Run cloud-meter analyze <path> to scan your codebase
-  2.  Then re-run cloud-meter recommend to view suggestions
-```
-
----
-
-### `cloud-meter doctor`
-
-Validates your local environment, config, and workspace structure.
-
-```bash
-cloud-meter doctor
-cloud-meter doctor ./backend
-```
-
-Checks: Node.js version, runtime OS, `package.json` presence, path permissions, built artifacts, and saved preferences. After passing, it suggests:
-```
-What's next?
-────────────────────────────────────────────────────
-  →  cloud-meter analyze <path>  — Run full pagination analysis
-  →  cloud-meter init            — Set up project-level config defaults
-```
-
----
-
-### `cloud-meter config`
-
-Prints your current merged config (file defaults + built-in defaults):
-
-```bash
-cloud-meter config
-```
-
-```
-☁  Cloud-Meter Config
-────────────────────────────────────────────────────
+```json
 {
-  "defaultPath": ".",
-  "outputMode": "pretty",
-  "interactive": true,
-  "maxAllowedSeverity": "high",
-  "ignorePaths": ["node_modules", "dist", ".git"]
+  "maxMonthlyBudget": 150.00
 }
-
-  To change these defaults, run: cloud-meter init
 ```
 
----
-
-## What It Detects
-
-| Detection | Description |
-|---|---|
-| **Missing LIMIT** | Queries without explicit row limits |
-| **Deep OFFSET** | Skip values > 10,000 rows |
-| **No ORDER BY** | Paginated queries without stable sorting |
-| **Offset pagination** | OFFSET-based patterns (vs keyset) |
-| **No page size cap** | No max limit enforcement |
-| **Unstable cursor** | Cursor fields that aren't unique/stable |
-| **Multiplication skip** | `page * pageSize` calculation patterns |
-| **Unbounded endpoints** | Multiple endpoints lacking bounds |
-| **Missing index hints** | ORDER BY without compound index support |
-| **Concurrent write risk** | Pagination under write contention |
-| **Dynamic sort unsafe** | User input directly controlling sort order |
-| **Infinite scroll unsafe** | Patterns that break under infinite scroll |
-
-## Scoring Model
-
-Score starts at **100** and deducts based on severity:
-
-| Issue | Deduction |
-|---|---:|
-| Missing explicit LIMIT | **-30** |
-| Multiple unbounded endpoints | **-20** |
-| Deep OFFSET usage | **-20** |
-| Missing stable ORDER BY | **-15** |
-| No max page size cap | **-15** |
-| Offset pagination used | **-10** |
-| Unstable cursor structure | **-10** |
-| Multiplication-based skip | **-10** |
-
-Additional heuristic penalties apply for dynamic sorting, scan risks, and concurrency anomalies.
-
-### Grades
-
-| Score | Grade |
-|---|---|
-| 90–100 | 🟢 **Production Grade** |
-| 75–89 | 🔵 **Good** |
-| 60–74 | 🟡 **Needs Optimization** |
-| 40–59 | 🟠 **High Risk** |
-| < 40 | 🔴 **Critical** |
-
-## Typical Workflow
-
-```
-                ┌──────────────┐
-                │  cloud-meter │  ← Start here (shows getting started)
-                └──────┬───────┘
-                       │
-                ┌──────▼───────┐
-                │     init     │  ← Optional: save project defaults
-                └──────┬───────┘
-                       │
-                ┌──────▼───────┐
-                │   analyze    │  ← Core scan + scoring
-                └──────┬───────┘
-                       │
-              ┌────────┼────────┐
-              │        │        │
-        ┌─────▼──┐ ┌───▼───┐ ┌─▼──────┐
-        │recommend│ │doctor │ │ config │
-        └────────┘ └───────┘ └────────┘
-```
-
-## CI/CD Integration
-
-Use `--mode ci` for non-interactive runs that exit with code `1` when findings exceed your configured severity threshold:
+### Headless Execution
+Use the `--ci` flag to bypass all interactive prompts. Pass your scale variables explicitly. If the estimate exceeds `maxMonthlyBudget`, Cloud-Meter exits with code `1`, failing your pipeline *before* expensive infrastructure is deployed. An invalid config file fails closed (exit `2`); it never silently skips the check.
 
 ```bash
-cloud-meter analyze ./src --mode ci --json
+# Fail fast if architecture costs > $150/mo
+cloud-meter estimate . --ci --mau 50000 --pattern spikey --region us-east-1
+
+# Automatically overwrite old Terraform files in CI
+cloud-meter generate . --force
 ```
 
-Combine with `init` to set your `maxAllowedSeverity` (e.g., `high`) so the pipeline fails automatically on critical findings.
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | A gate failed (budget exceeded) |
+| `2` | Bad flags, bad input, invalid config, or a missing prerequisite (e.g. run `estimate` before `generate`; `generate` without `--force` when the output folder exists in a non-interactive shell) |
+| `3` | Unexpected internal error (set `CLOUD_METER_DEBUG=1` for a stack trace) |
+| `130` | Interrupted with Ctrl+C |
+
+In interactive prompts, **Esc** cancels the current step and **Ctrl+C** quits.
+
+### JSON Reporting
+Need to parse the estimate down the line? Use `--json` to output machine-readable payloads for `jq`.
+
+```bash
+cloud-meter estimate . --ci --mau 50000 --pattern spikey --json > estimate.json
+```
+
+## See what was detected (`scan`)
+
+```bash
+cloud-meter scan .              # services, workers, data stores, queues and how they connect
+cloud-meter scan . --explain    # plus the evidence (file, line, method) behind every detection
+cloud-meter scan . --json       # the full architecture model as JSON
+```
+`scan` runs entirely on your machine. It reads `package.json` files, source imports and calls (parsed, not pattern-matched), `docker-compose`, Dockerfiles, Prisma/Drizzle/TypeORM configs, serverless templates and `.env` files.
+From `.env` files it reads **only variable names and URL schemes** (for example `postgresql`); values, hosts and credentials are never stored or printed. No source code is stored, only file paths, line numbers and hashes.
+
+Every component carries a confidence label (`HIGH` / `MEDIUM` / `LOW`). Confidence comes from how many *independent* kinds of evidence agree (dependency, import, config, compose, env), never from a match count, and it is never reported as 100%. Monorepos are understood: each deployable app or worker is its own node, and shared workspace packages (for example a `packages/db`) are followed so only the apps that use them are linked to the database.
+Results are cached in `.cloud-meter/cache/scan.json` (use `--no-cache` to skip) and are identical with or without the cache. Measured on generated repos: about 7 s for 5,000 files cold and 0.3 s warm.
+
+## Runtime what-if simulator (`analyze`)
+
+```bash
+cloud-meter analyze http://localhost:3000
+```
+Measures the CPU and memory of a **local** process and combines them with a **modelled** request rate that you adjust with the arrow keys.
+It does not send requests, so latency and success-rate figures are model outputs, not measurements. Use a real load-testing tool to validate capacity.
 
 ## Supported Patterns
 
-- **ORMs:** Prisma, Mongoose, Sequelize, TypeORM, generic patterns
-- **SQL:** Raw `SELECT` / `LIMIT` / `OFFSET` / `ORDER BY` in `.sql` files and template literals
-- **GraphQL:** Relay-style (`first`, `after`, `edges`, `cursor`) in resolvers
-- **Frameworks:** Express, NestJS, Fastify, Koa route/controller/service layers
-- **Wrappers:** Shared utility patterns like `paginate(...)`, `withPagination(...)`
-- **Monorepos:** Auto-detects `apps/api`, `services/api`, `backend` directory structures
+- **Frameworks:** Express, Next.js, NestJS, Fastify, Koa, Hono (also recognised: Remix, Nuxt, SvelteKit, Hapi, Restify, Adonis)
+- **Databases:** PostgreSQL, MySQL, MongoDB, SQLite (from drivers such as `pg`/`mysql2`/`mongodb`, ORM configs, Prisma datasource, compose images and `.env` URL schemes); DynamoDB, SQL Server and Elasticsearch are detected and shown by `scan` but not yet priced
+- **ORMs:** Prisma, Drizzle, Kysely, TypeORM, Sequelize, Mongoose
+- **Also detected by `scan`:** Redis, queues (BullMQ, Bull, SQS, Kafka, RabbitMQ), cron jobs, WebSockets, S3 and uploads, serverless functions, and external services (Stripe, SES, Twilio, ...)
+- **Generated AWS resources:** ECS Fargate + ALB + NAT, RDS (PostgreSQL/MySQL) or DocumentDB
+- **Cloud providers:** AWS only (`--provider gcp|azure` is rejected)
 
 ## Development
 
@@ -311,8 +157,6 @@ npm run typecheck
 # Run tests
 npm test
 ```
-
-Test fixtures are located in `fixtures/backend-risk` and `fixtures/backend-safe`.
 
 ## License
 
