@@ -37,7 +37,7 @@ const program = new Command();
 program
   .name("cloud-meter")
   .description("Cloud-Meter: AI-Assisted Infrastructure Estimator and IaC Generator")
-  .version("0.1.1", "-v, --version", "Show version number")
+  .version("0.1.2", "-v, --version", "Show version number")
   .exitOverride((err) => {
     // Commander already printed its own message; map its exit codes onto ours.
     if (err.code === "commander.helpDisplayed" || err.code === "commander.version" || err.code === "commander.help") {
