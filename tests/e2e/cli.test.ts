@@ -72,6 +72,17 @@ describe('global', () => {
     expect(r.stdout).toContain('analyze');
   });
 
+  it('shows the custom cloud banner on the default startup screen', () => {
+    const r = cli([]);
+    expect(r.stdout).toContain('⣀⣠⣤⣤⣄⡀');
+    expect(r.stdout).toContain('Welcome to Cloud-Meter!');
+    expect(r.stdout).not.toContain('_.-^^---');
+
+    const artRows = r.stdout.split(/\r?\n/).filter((line) => line.startsWith('│') && /[\u2801-\u28ff]/.test(line));
+    expect(artRows.length).toBeGreaterThan(10);
+    expect(new Set(artRows.map((line) => line.lastIndexOf('│'))).size).toBe(1);
+  });
+
   it('exits 2 for an unknown command', () => {
     const r = cli(['bogus']);
     expect(r.code).toBe(2);
