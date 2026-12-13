@@ -124,10 +124,10 @@ async function prepare(options: EstimateOptions): Promise<Prepared> {
   const region = options.region !== undefined ? parseRegion(options.region) : file?.region;
 
   if (
-    options.ci && sizingApproach === 'traffic-based' && !options.infer && user.mau === undefined
+    (options.ci || options.json) && sizingApproach === 'traffic-based' && !options.infer && user.mau === undefined
   ) {
     throw new UsageError(
-      '--mau is required when running in non-interactive --ci mode with traffic-based sizing.',
+      '--mau is required when running in non-interactive --ci or --json mode with traffic-based sizing.',
       'Example: cloud-meter estimate . --ci --mau 50000   (or pass --workload <file>, or --infer to use documented defaults)'
     );
   }
@@ -150,7 +150,7 @@ export async function runScaleInterview(targetPath: string, options: EstimateOpt
 
 export async function runWorkloadInterview(targetPath: string, options: EstimateOptions = {}): Promise<InterviewResult> {
   const prepared = await prepare(options);
-  const interactive = !options.ci;
+  const interactive = !options.ci && !options.json && !options.workloadFile;
 
   const spinner = ora({ text: chalk.cyan('Analyzing architecture...'), spinner: 'dots12', color: 'blue' }).start();
   const scan = await scanProject(targetPath);

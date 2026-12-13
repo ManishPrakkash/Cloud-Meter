@@ -1,8 +1,9 @@
-import { select, input } from './prompts.js';
+import { select, input, confirm } from './prompts.js';
 import { isCtrlC, isEsc } from './interrupt.js';
 import { isCliError } from '../errors.js';
 import { printWelcomeScreen } from './welcome.js';
 
+import { runScanCommand } from '../commands/scan.js';
 import { runEstimateCommand } from '../commands/estimate.js';
 import { runGenerateCommand } from '../commands/generate.js';
 import { runAnalyzeCommand } from '../commands/analyze.js';
@@ -18,6 +19,7 @@ export async function runInteractiveWizard() {
       const action = await select({
         message: 'What would you like to do?  (Esc: back/exit, Ctrl+C: quit)',
         choices: [
+          { value: 'scan', name: 'Scan Codebase Architecture (Evidence & Confidence)' },
           { value: 'analyze', name: 'Runtime What-If Simulator (measures a local process, simulates load)' },
           { value: 'estimate', name: 'Static Codebase Analysis (Estimation)' },
           { value: 'generate', name: 'Generate IaC (Terraform)' },
@@ -32,7 +34,19 @@ export async function runInteractiveWizard() {
 
       inSubFlow = true;
 
-      if (action === 'analyze') {
+      if (action === 'scan') {
+        const targetPath = await input({
+          message: 'Enter the path to your codebase:',
+          default: '.'
+        });
+        const explain = await confirm({
+          message: 'Show file-by-file evidence for each detection?',
+          default: false
+        });
+        await runScanCommand(targetPath, { explain });
+        break;
+      }
+      else if (action === 'analyze') {
         const url = await input({
           message: 'Enter the local target URL:',
           default: 'http://localhost:3000'

@@ -92,4 +92,14 @@ describe('interactive wizard', () => {
     const result = await runInteractiveWizard().then(() => null, (e) => e);
     expect((result as ExitSignal).code).toBe(130);
   });
+
+  it('Scan choice runs the scanner on the chosen path', async () => {
+    vi.mocked(prompts.select).mockResolvedValueOnce('scan');
+    vi.mocked(prompts.input).mockResolvedValueOnce('.');
+    vi.mocked(prompts.confirm).mockResolvedValueOnce(false);
+
+    await runInteractiveWizard();
+
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Cloud-Meter scan'));
+  });
 });

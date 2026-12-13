@@ -162,6 +162,20 @@ cloud-meter analyze http://localhost:3000
 Measures the CPU and memory of a **local** process and combines them with a **modelled** request rate that you adjust with the arrow keys.
 It does not send requests, so latency and success-rate figures are model outputs, not measurements. Use a real load-testing tool to validate capacity.
 
+## AWS pricing catalog
+
+Inspect the bundled offline catalog or refresh a local cache from the AWS Bulk Price List:
+
+```bash
+cloud-meter pricing status
+cloud-meter pricing list --region us-east-1 --service fargate,alb
+cloud-meter pricing update --region us-east-1
+cloud-meter pricing update --region us-east-1 --include-nat  # large AmazonEC2 CSV download
+```
+
+`pricing update` refreshes the local cache; NAT Gateway rates are excluded unless requested with `--include-nat`.
+These catalog commands are currently separate from the existing `estimate` cost calculations.
+
 ## Supported Patterns
 
 - **Frameworks:** Express, Next.js, NestJS, Fastify, Koa, Hono (also recognised: Remix, Nuxt, SvelteKit, Hapi, Restify, Adonis)

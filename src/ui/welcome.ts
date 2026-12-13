@@ -75,11 +75,12 @@ export function printWelcomeScreen() {
   console.log(`${V}${pad('', leftWidth)}${V}${pad(chalk.hex('#FF9D00').bold(' Tips for getting started'), rightWidth)}${V}`);
   
   // Row 2
-  console.log(`${V}${pad(center(highlight('Welcome to Cloud-Meter!'), leftWidth), leftWidth)}${V}${pad(' Run ' + chalk.white('cloud-meter estimate .') + ' to scan your codebase', rightWidth)}${V}`);
+  console.log(`${V}${pad(center(highlight('Welcome to Cloud-Meter!'), leftWidth), leftWidth)}${V}${pad(' Run ' + chalk.white('cloud-meter scan .') + ' to inspect your codebase', rightWidth)}${V}`);
   
   // Row 3
   console.log(`${V}${pad('', leftWidth)}${V}${pad(' Run ' + chalk.white('cloud-meter estimate .') + ' to estimate AWS costs', rightWidth)}${V}`);
   console.log(`${V}${pad('', leftWidth)}${V}${pad(' Run ' + chalk.white('cloud-meter generate .') + ' to generate Terraform', rightWidth)}${V}`);
+  console.log(`${V}${pad('', leftWidth)}${V}${pad(' Run ' + chalk.white('cloud-meter analyze <url>') + ' for runtime simulation', rightWidth)}${V}`);
   
   // Row 4 (Cloud Art starts)
   console.log(`${V}${pad(center(chalk.cyan(cloudArt[0]), leftWidth), leftWidth)}${V}${pad(muted(' Note: Your generated IaC will be in cloud-meter-out/'), rightWidth)}${V}`);

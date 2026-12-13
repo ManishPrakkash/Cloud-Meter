@@ -141,6 +141,59 @@ program
     }
   });
 
+const pricingCmd = program
+  .command("pricing")
+  .description("Inspect or refresh the offline AWS pricing catalog");
+
+pricingCmd
+  .command("status")
+  .description("Show active pricing snapshot/cache source, age, and supported regions")
+  .option("--json", "Print status as JSON on stdout")
+  .action(async (options) => {
+    try {
+      const { runPricingStatusCommand } = await import("./commands/pricing.js");
+      await runPricingStatusCommand({ json: options.json });
+    } catch (err) {
+      handleCommandError(err);
+    }
+  });
+
+pricingCmd
+  .command("list")
+  .description("List normalized AWS price lines from the local catalog")
+  .option("--region <region>", "Filter by AWS region, e.g. us-east-1")
+  .option("--service <services>", "Filter by service (comma-separated, e.g. fargate,rds,alb)")
+  .option("--json", "Print price lines as JSON on stdout")
+  .action(async (options) => {
+    try {
+      const { runPricingListCommand } = await import("./commands/pricing.js");
+      await runPricingListCommand({ region: options.region, service: options.service, json: options.json });
+    } catch (err) {
+      handleCommandError(err);
+    }
+  });
+
+pricingCmd
+  .command("update")
+  .description("Download fresh AWS Bulk Price List rates into the local cache")
+  .option("--region <regions>", "Comma-separated AWS regions to fetch")
+  .option("--service <services>", "Comma-separated services to fetch")
+  .option("--include-nat", "Also stream AmazonEC2 bulk CSVs to refresh NAT Gateway rates (large download)")
+  .option("--json", "Print update summary as JSON on stdout")
+  .action(async (options) => {
+    try {
+      const { runPricingUpdateCommand } = await import("./commands/pricing.js");
+      await runPricingUpdateCommand({
+        region: options.region,
+        service: options.service,
+        includeNat: options.includeNat,
+        json: options.json,
+      });
+    } catch (err) {
+      handleCommandError(err);
+    }
+  });
+
 if (process.argv.length <= 2) {
   import("./ui/wizard.js").then(({ runInteractiveWizard }) => {
     return runInteractiveWizard();

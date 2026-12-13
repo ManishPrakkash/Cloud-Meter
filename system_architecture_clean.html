@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1920px;
+    height: 1080px;
+    background: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1e304b;
+    padding: 50px 60px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  /* Header */
+  .header {
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 20px;
+    margin-bottom: 30px;
+  }
+  .title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  h1 {
+    font-size: 38px;
+    font-weight: 800;
+    color: #1e304b;
+    letter-spacing: -0.5px;
+  }
+  .subtitle {
+    font-size: 18px;
+    color: #475569;
+    margin-top: 6px;
+    font-weight: 500;
+  }
+  .badge-tag {
+    background: #1e304b;
+    color: #ffffff;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  /* Grid Layout */
+  .pipeline-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: stretch;
+    gap: 20px;
+    flex: 1;
+    position: relative;
+    margin-bottom: 25px;
+  }
+
+  /* Cards */
+  .stage-card {
+    flex: 1;
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 4px 14px rgba(30, 48, 75, 0.05);
+  }
+
+  .stage-card.highlight {
+    border-color: #1e304b;
+    background: #fafcff;
+  }
+
+  .stage-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding-bottom: 12px;
+  }
+
+  .stage-num {
+    background: #1e304b;
+    color: #ffffff;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  .stage-title-wrap h2 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1e304b;
+    line-height: 1.2;
+  }
+
+  .stage-tagline {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-top: 10px;
+    margin-bottom: 6px;
+  }
+
+  .item-list {
+    list-style: none;
+    margin-bottom: 10px;
+  }
+
+  .item-list li {
+    font-size: 13.5px;
+    color: #334155;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.35;
+  }
+
+  .bullet {
+    color: #1e304b;
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .formula-box {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin: 8px 0;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: #1e304b;
+    font-weight: 600;
+  }
+
+  .output-box {
+    margin-top: auto;
+    background: #e6edf5;
+    border-left: 4px solid #1e304b;
+    padding: 10px 12px;
+    border-radius: 0 6px 6px 0;
+  }
+  .output-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #1e304b;
+    text-transform: uppercase;
+  }
+  .output-val {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+
+  /* Connecting arrow indicator between cards */
+  .arrow-connector {
+    position: absolute;
+    right: -17px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    background: #ffffff;
+    border: 2px solid #1e304b;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #1e304b;
+    font-size: 14px;
+    font-weight: 900;
+    z-index: 10;
+  }
+
+  /* Footer */
+  .footer {
+    border-top: 2px solid #e2e8f0;
+    padding-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #64748b;
+    font-weight: 500;
+  }
+  .footer-left strong {
+    color: #1e304b;
+  }
+  .legend-items {
+    display: flex;
+    gap: 24px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #1e304b;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <div class="header">
+    <div class="title-row">
+      <div>
+        <h1>Cloud-Meter: System Architecture Pipeline</h1>
+        <div class="subtitle">End-to-End Autonomous Data Flow: From Codebase AST Mining to Verified Terraform Deployment</div>
+      </div>
+      <div class="badge-tag">Deterministic Capacity Planner</div>
+    </div>
+  </div>
+
+  <!-- 5 Columns Container -->
+  <div class="pipeline-container">
+
+    <!-- STAGE 1 -->
+    <div class="stage-card">
+      <div class="stage-header">
+        <div class="stage-num">1</div>
+        <div class="stage-title-wrap">
+          <h2>Code Mining</h2>
+          <div class="stage-tagline">Static AST Extraction</div>
+        </div>
+      </div>
+
+      <div class="section-label">Input Source</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> Source Code (TS/JS, configs)</li>
+        <li><span class="bullet">▪</span> Dependency manifests</li>
+      </ul>
+
+      <div class="section-label">Analysis Process</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> Babel AST Syntax Traversal</li>
+        <li><span class="bullet">▪</span> Zero-code-execution scan</li>
+        <li><span class="bullet">▪</span> Detects: Frameworks, DBs, ORMs, and Job Queues</li>
+      </ul>
+
+      <div class="output-box">
+        <div class="output-title">Stage 1 Output</div>
+        <div class="output-val">Architecture Feature Vector</div>
+      </div>
+
+      <div class="arrow-connector">→</div>
+    </div>
+
+    <!-- STAGE 2 -->
+    <div class="stage-card highlight">
+      <div class="stage-header">
+        <div class="stage-num">2</div>
+        <div class="stage-title-wrap">
+          <h2>Workload Engine</h2>
+          <div class="stage-tagline">Queuing Theory Model</div>
+        </div>
+      </div>
+
+      <div class="section-label">Traffic Inputs</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> Monthly Active Users (MAU)</li>
+        <li><span class="bullet">▪</span> Diurnal Peak Patterns</li>
+      </ul>
+
+      <div class="section-label">Queuing Derivation</div>
+      <div class="formula-box">
+        λ<sub>peak</sub> = (DAU × Req) / 3600<br>
+        L = λ<sub>peak</sub> × Latency (W)
+      </div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> Little's Law Concurrency (L)</li>
+        <li><span class="bullet">▪</span> Uncertainty triplets [low, exp, high]</li>
+      </ul>
+
+      <div class="output-box">
+        <div class="output-title">Stage 2 Output</div>
+        <div class="output-val">Peak Concurrency & RAM Needed</div>
+      </div>
+
+      <div class="arrow-connector">→</div>
+    </div>
+
+    <!-- STAGE 3 -->
+    <div class="stage-card">
+      <div class="stage-header">
+        <div class="stage-num">3</div>
+        <div class="stage-title-wrap">
+          <h2>Cost Optimizer</h2>
+          <div class="stage-tagline">AWS Dataset Matching</div>
+        </div>
+      </div>
+
+      <div class="section-label">Dataset Catalog</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> 1,388+ Cleaned EC2 Instances</li>
+        <li><span class="bullet">▪</span> Multidimensional Specs & Pricing</li>
+      </ul>
+
+      <div class="section-label">Constrained Search</div>
+      <div class="formula-box">
+        min HourlyCost(x)<br>
+        s.t. vCPU ≥ req &amp; RAM ≥ req
+      </div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> +20% Safety Headroom Buffer</li>
+        <li><span class="bullet">▪</span> Picks cheapest Pareto SKU</li>
+      </ul>
+
+      <div class="output-box">
+        <div class="output-title">Stage 3 Output</div>
+        <div class="output-val">Cheapest Qualified Server & DB</div>
+      </div>
+
+      <div class="arrow-connector">→</div>
+    </div>
+
+    <!-- STAGE 4 -->
+    <div class="stage-card highlight">
+      <div class="stage-header">
+        <div class="stage-num">4</div>
+        <div class="stage-title-wrap">
+          <h2>Budget Gate</h2>
+          <div class="stage-tagline">CI/CD Safety Guardrail</div>
+        </div>
+      </div>
+
+      <div class="section-label">Financial Guardrail</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> cloud-meter.config.json</li>
+        <li><span class="bullet">▪</span> Pre-set monthly cost threshold</li>
+      </ul>
+
+      <div class="section-label">Decision Evaluation</div>
+      <div class="formula-box">
+        Cost ≤ MaxBudget ? Pass : Halt
+      </div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> <strong>Exit Code 0:</strong> Conforms to budget</li>
+        <li><span class="bullet">▪</span> <strong>Exit Code 1:</strong> Fails build (Alerts)</li>
+        <li><span class="bullet">▪</span> Prevents accidental billing</li>
+      </ul>
+
+      <div class="output-box">
+        <div class="output-title">Stage 4 Output</div>
+        <div class="output-val">Verified Financial Clearance</div>
+      </div>
+
+      <div class="arrow-connector">→</div>
+    </div>
+
+    <!-- STAGE 5 -->
+    <div class="stage-card">
+      <div class="stage-header">
+        <div class="stage-num">5</div>
+        <div class="stage-title-wrap">
+          <h2>Terraform IaC</h2>
+          <div class="stage-tagline">Deterministic Compiler</div>
+        </div>
+      </div>
+
+      <div class="section-label">Synthesis Engine</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> EJS Template Rendering</li>
+        <li><span class="bullet">▪</span> Atomic file publication</li>
+      </ul>
+
+      <div class="section-label">Target Infrastructure</div>
+      <ul class="item-list">
+        <li><span class="bullet">▪</span> Multi-AZ VPC &amp; Subnets</li>
+        <li><span class="bullet">▪</span> ECS Fargate Containers</li>
+        <li><span class="bullet">▪</span> RDS / DocumentDB Clusters</li>
+      </ul>
+
+      <div class="output-box">
+        <div class="output-title">Stage 5 Output</div>
+        <div class="output-val">Deployment-Ready main.tf</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Bottom Legend / Footer -->
+  <div class="footer">
+    <div class="footer-left">
+      <strong>Cloud-Meter Architecture:</strong> Deterministic Mathematical Sizing &amp; Shift-Left Cloud FinOps
+    </div>
+    <div class="legend-items">
+      <div class="legend-item"><span class="legend-dot"></span> Static Code Mining</div>
+      <div class="legend-item"><span class="legend-dot"></span> Queuing Theory &amp; Optimization</div>
+      <div class="legend-item"><span class="legend-dot"></span> Automated CI/CD Guardrails</div>
+    </div>
+  </div>
+
+</body>
+</html>

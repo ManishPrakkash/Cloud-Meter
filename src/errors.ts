@@ -7,6 +7,8 @@ export const EXIT = {
   USAGE: 2,
   /** Unexpected internal failure. */
   INTERNAL: 3,
+  /** Pricing data unavailable or region/SKU unsupported. */
+  PRICING: 4,
   /** Interrupted by the user (Ctrl+C). */
   SIGINT: 130,
 } as const;
@@ -41,6 +43,13 @@ export class ConfigError extends CliError {
 export class GateError extends CliError {
   constructor(message: string, hint?: string) {
     super(message, EXIT.GATE, hint);
+  }
+}
+
+/** Pricing snapshot/cache/API failure or unsupported region/SKU. */
+export class PricingError extends CliError {
+  constructor(message: string, hint?: string) {
+    super(message, EXIT.PRICING, hint);
   }
 }
 

@@ -137,6 +137,22 @@ describe('estimate: the expanded flags', () => {
     expect(wm.confidence.score).toBeLessThan(0.3);
   });
 
+  it('--infer --json works cleanly without --ci and does not pollute stdout', () => {
+    const r = cli(['estimate', freshProject(), '--infer', '--json']);
+    expect(r.code).toBe(0);
+    const wm = JSON.parse(r.stdout).workloadModel;
+    expect(wm.model.inputs.mau.source).toBe('default');
+  });
+
+  it('--workload works without --ci or prompts', () => {
+    const dir = freshProject();
+    const file = path.join(dir, 'expert-no-ci.json');
+    fs.writeFileSync(file, JSON.stringify({ inputs: { mau: 25_000 } }));
+    const r = cli(['estimate', dir, '--workload', file]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('AWS Cost Estimate');
+  });
+
   it('still requires --mau in CI when nothing else provides it', () => {
     const r = cli(['estimate', freshProject(), '--ci']);
     expect(r.code).toBe(2);
